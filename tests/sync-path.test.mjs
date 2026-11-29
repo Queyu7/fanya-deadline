@@ -18,12 +18,15 @@ const hidden='<div hidden><input type="password"></div>';
 test('sync follows the official space → directory → course → assignment pages, ignoring unrelated password fields',async()=>{
   const space=page(HOME,hidden+`<a id="zne_kc_icon">课程</a><iframe id="frame_content" src="${directory}"></iframe>`);
   const index=page(directory,hidden+`<div id="stuNormalCourseListDiv"><h3><a href="${course}">示例课</a></h3></div>`);
-  const lesson=page(room,hidden+'<a id="work"><i class="zy"></i><span class="tag_new"><span class="nav_content">作业</span><b style="display:none">NEW</b></span></a>');
+  const nav=hidden+'<a id="work"><i class="zy"></i><span class="tag_new"><span class="nav_content">作业</span><b style="display:none">NEW</b></span></a>';
+  const initialRoom=room+'?clazzid=22&courseid=11&pageHeader=0';
+  const workRoom=initialRoom.replace('pageHeader=0','pageHeader=8');
+  const lesson=page(workRoom,nav);
   lesson.document.querySelector('#work').addEventListener('click',()=>{lesson.document.body.insertAdjacentHTML('beforeend',`<iframe id="frame_content-zy" src="${work}"></iframe>`);});
   const assignments=page(work,'<div class="bottomList"><ul><li data="/work/view?workId=33"><div class="right-content"><p>单元练习</p><p class="status">未交</p><div class="time">剩余3小时</div></div></li></ul></div>');
-  const fixtures=new Map([[HOME,space],[directory,index],[course,lesson],[work,assignments]]),visits=[];let current;
+  const fixtures=new Map([[HOME,space],[directory,index],[course,page(initialRoom,nav)],[workRoom,lesson],[work,assignments]]),visits=[];let current;
   const result=await synchronize({go:url=>{visits.push(url);current=fixtures.get(url);assert.ok(current);},probe:()=>current.probe()},fresh(),()=>{},async()=>{});
-  assert.deepEqual(visits,[HOME,directory,course,work]);assert.deepEqual(result.errors,[]);assert.equal(result.count,1);assert.equal(result.items[0].key,'11:22:33');
+  assert.deepEqual(visits,[HOME,directory,course,workRoom,work]);assert.deepEqual(result.errors,[]);assert.equal(result.count,1);assert.equal(result.items[0].key,'11:22:33');
 });
 test('waits for an actual course frame and does not navigate back to the same home URL',()=>{
   for(const src of ['', 'about:blank', HOME]){

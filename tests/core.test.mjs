@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {parseHTML} from 'linkedom';
-import {deadline,sorted,mergeCourse,schedule,synchronize,fresh,HOUR} from '../web/core.mjs';
+import {deadline,sorted,mergeCourse,schedule,synchronize,fresh,HOUR,visibleItems,removeLocal} from '../web/core.mjs';
 const now=Date.UTC(2026,0,1), course={name:'示例课程',key:'2:3',url:'https://mooc1.chaoxing.com/course'};
 test('remaining, absolute (Shanghai), and unknown deadlines',()=>{
   assert.equal(deadline('剩余154小时14分钟',now).due,now+154*HOUR+840000);assert.equal(deadline('截止：2026-01-01 08:00',now).due,now);assert.equal(deadline('不限时',now).due,null);
@@ -20,6 +20,24 @@ test('partial sync preserves stale courses but removes submitted work from succe
   const state={...fresh(),items:[{key:'old',courseKey:course.key},{key:'keep',courseKey:second.key}]};const result=await synchronize(host,state,()=>{},async()=>{});assert.deepEqual(result.items,[{key:'keep',courseKey:second.key,stale:true}]);assert.equal(result.errors.length,1);
 });
 test('login expiry never replaces cache',async()=>{await assert.rejects(synchronize({go:()=>{},probe:()=>({type:'login'})},fresh(),()=>{},async()=>{}),/完成登录/);});
+test('local deletion survives sync and restart, suppresses reminders and never hides matching titles in other classes',async()=>{
+  const raw={id:'7',title:'周练',status:'未交',timer:'剩余2小时'};
+  const other={...course,key:'2:4',url:course.url+'2'};
+  const state={...fresh(),enabled:true,items:[...mergeCourse(course,[raw],[],now),...mergeCourse(other,[raw],[],now)]};
+  state.removed=removeLocal(state,state.items[0]);let page;
+  const host={go:url=>{page=url;},probe:()=>page.includes('/course')?{type:'work',items:[raw],issues:[]}:{type:'courses',courses:[course,other]}};
+  Object.assign(state,await synchronize(host,state,()=>{},async()=>{}));const restored=JSON.parse(JSON.stringify(state));
+  assert.deepEqual(visibleItems(restored).map(item=>item.key),['2:4:7']);assert.equal(schedule(restored).length,1);
+  restored.removed=[];assert.equal(visibleItems(restored).length,2);assert.equal(schedule(restored).length,2);
+});
+test('transient unreadable room gets one fresh navigation; permanent timeouts preserve prior state',async()=>{
+  for(const permanent of [false,true]){
+    let opened=0,url;const state={...fresh(),items:[{key:'old'}],synced:25};
+    const host={go:val=>{url=val;if(val===course.url)opened++;},probe:()=>url!==course.url?{type:'courses',courses:[course]}:opened===1||permanent?{type:'waiting',stage:'course-room'}:{type:'work',items:[],issues:[]}};
+    const result=synchronize(host,state,()=>{},async()=>{});
+    if(permanent){await assert.rejects(result,/未能读取任何作业列表/);assert.equal(state.synced,25);assert.equal(state.items.length,1);}else{assert.equal((await result).readCount,1);}assert.equal(opened,2);
+  }
+});
 test('additional assignment pages are merged and overlapping rows deduplicated',async()=>{
   const raw=id=>({id,title:'练习',status:'未交',timer:'剩余2小时'});
   const queue=[{type:'courses',courses:[course]},{type:'work',items:[raw('1')],issues:[],more:true},{type:'work',items:[raw('1'),raw('2')],issues:[]}];

@@ -2,6 +2,10 @@ export const HOME = 'https://i.mooc.chaoxing.com/space/index';
 const DIRECTORY = 'https://mooc2-ans.chaoxing.com/mooc2-ans/visit/interaction';
 const stages={'space':'课程首页','course-list':'课程目录','course-room':'课程内的作业入口','work-list':'作业列表'};
 class LoginRequired extends Error {}
+class ReadTimeout extends Error {}
+async function bounded(operation,stage){
+  let timer;try{return await Promise.race([operation,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new ReadTimeout(`${stage}没有响应`)),8000);})]);}finally{clearTimeout(timer);}
+}
 export const HOUR = 3600000;
 export function deadline(timer, now) {
   const absolute = timer.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
@@ -30,26 +34,32 @@ export function sorted(items, descending=false) {
 }
 export function schedule(state, now=Date.now()) {
   if (!state.enabled) return [];
-  return state.items.filter(item=>item.due>now && !item.expired).map(item=>({id:`${item.key}@${item.due}:${state.hours}`,at:item.due-state.hours*HOUR,due:item.due,title:item.title,course:item.course}));
+  return visibleItems(state).filter(item=>item.due>now && !item.expired).map(item=>({id:`${item.key}@${item.due}:${state.hours}`,at:item.due-state.hours*HOUR,due:item.due,title:item.title,course:item.course}));
 }
-export const fresh = () => ({items:[], synced:0, count:0, errors:[], enabled:false, hours:24});
+export const fresh = () => ({items:[], removed:[], synced:0, count:0, errors:[], enabled:false, hours:24});
+export function visibleItems(state){
+  const removed=new Set((state.removed||[]).map(item=>item.key));return state.items.filter(item=>!removed.has(item.key));
+}
+export function removeLocal(state,item){
+  return [...(state.removed||[]).filter(entry=>entry.key!==item.key),{key:item.key,title:item.title,course:item.course}];
+}
 export async function synchronize(host, state, report, pause = ms=>new Promise(resolve=>setTimeout(resolve,ms))) {
   async function read(url, expected) {
-    if(url) await host.go(url);
     let loginChecks=0, stage=expected==='courses'?'课程目录':'课程作业';
+    if(url) await bounded(host.go(url),stage);
     const redirects=new Set(url?[url]:[]);
     for (let step=0;step<50;step++) {
       await pause(450);
-      const page = await host.probe(expected);
+      const page = await bounded(host.probe(expected),stage);
       if (page.type===expected) return page;
       if (stages[page.stage]) stage=stages[page.stage];
-      if (page.type==='redirect' && page.url && !redirects.has(page.url)) {redirects.add(page.url);await host.go(page.url);}
+      if (page.type==='redirect' && page.url && !redirects.has(page.url)) {redirects.add(page.url);await bounded(host.go(page.url),stage);}
       loginChecks=page.type==='login'?loginChecks+1:0;
       if (loginChecks>=4) throw new LoginRequired(`${stage}：超星返回了登录页，请在课期的「平台登录」中完成登录`);
       if (page.type==='network') throw new Error(`${stage}：平台连接失败${Number.isInteger(page.code)?'（'+page.code+'）':''}`);
       if (page.type==='unsupported') throw new Error('平台跳转到了不支持的域名');
     }
-    throw new Error(`${stage}加载超时或页面未能识别`);
+    throw new ReadTimeout(`${stage}加载超时或页面未能识别`);
   }
   async function pages(url,type){
     const first=await read(url,type),result={...first};let page=first;
@@ -73,7 +83,12 @@ export async function synchronize(host, state, report, pause = ms=>new Promise(r
     report(`${position+1}/${courses.length} · ${course.name}`);
     const prior = state.items.filter(item=>item.courseKey===course.key);
     try {
-      const page = await pages(course.url,'work');
+      let page;
+      try {page=await pages(course.url,'work');}catch(error){
+        if(!(error instanceof ReadTimeout))throw error;
+        report(`${position+1}/${courses.length} · ${course.name}（重新打开作业页）`);
+        page=await pages(course.url,'work');
+      }
       const updated = mergeCourse(course,page.items,prior,Date.now());
       items.push(...updated);
       readCount++;

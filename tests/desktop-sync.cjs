@@ -21,7 +21,7 @@ function fixture(request){
     case home:return html(`<a id="zne_kc_icon">课程</a><iframe name="frame_content" id="frame_content" src="${directory}"></iframe>`);
     case directory:return html(`<div id="stuNormalCourseListDiv"><div hidden><input type="password"></div><a href="${entry}?courseid=11&clazzid=22">示例甲</a><a href="${entry}?courseid=11&clazzid=23">示例乙</a></div>`);
     case entry:return Response.redirect(`${room}${url.search}`,302);
-    case room:return html(`<a id="assignments" href="#list"><span class="nav_content">作业</span><b hidden>NEW</b></a><iframe id="frame_content-zy" name="frame_content-zy"></iframe><script>document.querySelector('a').onclick=event=>{event.preventDefault();document.querySelector('iframe').src='${work}?clazzid=${group}';}</script>`);
+    case room:return html(`<a id="assignments" href="#list"><span class="nav_content">作业</span><b hidden>NEW</b></a><iframe id="frame_content-zy" name="frame_content-zy" ${url.searchParams.get('pageHeader')==='8'?`src="${work}?clazzid=${group}"`:''}></iframe>`);
     case work:return group==='23'?html('<p>暂无作业</p>'):html('<div class="bottomList"><ul><li data="/work?workId=33"><div class="right-content"><p>示例练习</p><p class="status">未交</p><div class="time">剩余3小时</div></div></li><li data="/work?workId=34"><p class="status">已完成</p></li></ul></div>');
     default:return new Response('No fixture',{status:404});
   }
@@ -57,6 +57,18 @@ async function run(){
     const refreshed=await synchronize(reader,state,()=>{},()=>pause(80));
     assert.deepEqual(refreshed.items,state.items);assert.equal(refreshed.readCount,2);
     console.log('PASS · isolated Electron: login → embedded directory → 2/2 courses → 1 pending assignment → repeat sync');
+    const dashboard=new WebContentsView({webPreferences:{session:isolated,sandbox:true,contextIsolation:true,nodeIntegration:false}});
+    try{
+      const contents=dashboard.webContents,load=()=>contents.loadFile(path.join(__dirname,'../web/index.html'));
+      const inspect=code=>contents.executeJavaScript(code);
+      await load();await inspect(`localStorage.setItem('keqi-v1',JSON.stringify(${JSON.stringify({...fresh(),...refreshed})}))`);await load();
+      assert.equal(await inspect("document.querySelector('#total').textContent"),'1');
+      await inspect("document.querySelector('#list button').click()");assert.equal(await inspect("document.querySelector('#total').textContent"),'0');
+      await load();assert.equal(await inspect("document.querySelectorAll('#list .item').length"),0);
+      await inspect("document.querySelector('#removed summary').click();document.querySelector('#removed-list button').click()");
+      assert.equal(await inspect("document.querySelector('#total').textContent"),'1');assert.equal(await inspect("document.querySelector('#removed').hidden"),true);
+      console.log('PASS · dashboard: local delete → restart → restore');
+    }finally{dashboard.webContents.close();}
   }finally{view.webContents.close();}
 }
 const timeout=setTimeout(()=>{console.error('Desktop sync test timed out');app.exit(1);},40000);

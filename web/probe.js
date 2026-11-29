@@ -58,8 +58,17 @@
     const url=safe(frame?.getAttribute('src'));
     if (url && /\/work\/list\/?$/.test(new URL(url).pathname)) return {type:'redirect',url};
     const link = [...document.querySelectorAll('a')].find(anchor => text(anchor.querySelector('.nav_content')) === '作业' || (anchor.innerText || text(anchor)).trim() === '作业');
-    if (link && !document.documentElement.dataset.keqiOpened) {
-      document.documentElement.dataset.keqiOpened = '1'; link.click();
+    if (link && location.pathname==='/mooc2-ans/mycourse/stu') {
+      const section=new URL(location.href);
+      if(section.searchParams.get('pageHeader')!=='8'){
+        section.searchParams.set('pageHeader','8');return {type:'redirect',url:section.href};
+      }
+    }
+    if (link && document.readyState!=='loading') {
+      const state=document.documentElement.dataset, now=Date.now();
+      if(!state.keqiOpened || (state.keqiAttempts==='1' && now-Number(state.keqiOpened)>=3500)){
+        state.keqiAttempts=state.keqiOpened?'2':'1';state.keqiOpened=String(now);link.click();
+      }
     }
     return {type:'waiting',stage:'course-room'};
   }
