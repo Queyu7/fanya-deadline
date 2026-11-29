@@ -73,6 +73,7 @@
     return {type:'waiting',stage:'course-room'};
   }
   if (/\/work\/list\/?$/.test(location.pathname)) {
+    if(document.readyState==='loading')return {type:'waiting',stage:'work-list'};
     const rows = [...document.querySelectorAll('.bottomList li[role=link], .bottomList li[data]')];
     const items = [], issues = [];
     for (const row of rows) {
@@ -86,6 +87,11 @@
       items.push({id,title,status:status || '状态待核对',timer});
     }
     const body = document.body.innerText || text(document.body);
+    if(issues.length){
+      const state=document.documentElement.dataset;
+      if(!state.keqiIncompleteSince)state.keqiIncompleteSince=String(Date.now());
+      if(Date.now()-Number(state.keqiIncompleteSince)<2000)return {type:'waiting',stage:'work-list'};
+    }else{delete document.documentElement.dataset.keqiIncompleteSince;}
     if (rows.length || /暂无(?:相关)?作业|没有(?:发布)?作业|暂无数据|未发布作业/.test(body)) {
       const page=paging(document,rows.map(row=>row.getAttribute('data')).join('|'));
       return page.waiting?{type:'waiting'}:{type:'work', items, issues,...page};

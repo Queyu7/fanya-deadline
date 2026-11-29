@@ -45,6 +45,13 @@ test('additional assignment pages are merged and overlapping rows deduplicated',
 });
 const probe=readFileSync(new URL('../web/probe.js',import.meta.url),'utf8')+'()';
 function sample(body){const {document}=parseHTML(`<html><body>${body}</body></html>`);return runInNewContext(probe,{document,location:new URL('https://mooc1.chaoxing.com/mooc2/work/list'),URL});}
+test('streaming and partially populated cards are not prematurely accepted',()=>{
+  const {document}=parseHTML('<html><body><div class="bottomList"><li data="/work?workId=12"></li></div></body></html>');
+  const inspect=()=>runInNewContext(probe,{document,location:new URL('https://mooc1.chaoxing.com/mooc2/work/list'),URL});
+  document.readyState='loading';assert.equal(inspect().type,'waiting');document.readyState='complete';assert.equal(inspect().type,'waiting');
+  document.querySelector('li').innerHTML='<div class="right-content"><p>周练</p><p class="status">未交</p></div>';
+  assert.equal(inspect().items[0].id,'12');
+});
 test('actual card structure: skip submitted, retain pending without a deadline',()=>{
   const card=(id,status,timer)=>`<li role="link" data="https://mooc1.chaoxing.com/work?workId=${id}"><div class="right-content"><p>周练</p><p class="status">${status}</p><div class="time">${timer}</div></div></li>`;
   const result=sample(`<div class="bottomList"><ul>${card(1,'未交','剩余4小时')}${card(2,'已完成','')}${card(3,'打回重做','')}</ul></div>`);assert.equal(result.type,'work');assert.deepEqual(Array.from(result.items,item=>item.id),['1','3']);
