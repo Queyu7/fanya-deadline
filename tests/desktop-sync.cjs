@@ -21,7 +21,7 @@ function fixture(request){
     case home:return html(`<a id="zne_kc_icon">课程</a><iframe name="frame_content" id="frame_content" src="${directory}"></iframe>`);
     case directory:return html(`<div id="stuNormalCourseListDiv"><div hidden><input type="password"></div><a href="${entry}?courseid=11&clazzid=22">示例甲</a><a href="${entry}?courseid=11&clazzid=23">示例乙</a></div>`);
     case entry:return Response.redirect(`${room}${url.search}`,302);
-    case room:return html(`<a id="assignments" href="#list">作业</a><iframe id="frame_content-zy" name="frame_content-zy"></iframe><script>document.querySelector('a').onclick=event=>{event.preventDefault();document.querySelector('iframe').src='${work}?clazzid=${group}';}</script>`);
+    case room:return html(`<a id="assignments" href="#list"><span class="nav_content">作业</span><b hidden>NEW</b></a><iframe id="frame_content-zy" name="frame_content-zy"></iframe><script>document.querySelector('a').onclick=event=>{event.preventDefault();document.querySelector('iframe').src='${work}?clazzid=${group}';}</script>`);
     case work:return group==='23'?html('<p>暂无作业</p>'):html('<div class="bottomList"><ul><li data="/work?workId=33"><div class="right-content"><p>示例练习</p><p class="status">未交</p><div class="time">剩余3小时</div></div></li><li data="/work?workId=34"><p class="status">已完成</p></li></ul></div>');
     default:return new Response('No fixture',{status:404});
   }

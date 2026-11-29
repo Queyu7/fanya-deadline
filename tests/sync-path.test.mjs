@@ -18,7 +18,7 @@ const hidden='<div hidden><input type="password"></div>';
 test('sync follows the official space → directory → course → assignment pages, ignoring unrelated password fields',async()=>{
   const space=page(HOME,hidden+`<a id="zne_kc_icon">课程</a><iframe id="frame_content" src="${directory}"></iframe>`);
   const index=page(directory,hidden+`<div id="stuNormalCourseListDiv"><h3><a href="${course}">示例课</a></h3></div>`);
-  const lesson=page(room,hidden+'<a id="work">作业</a>');
+  const lesson=page(room,hidden+'<a id="work"><i class="zy"></i><span class="tag_new"><span class="nav_content">作业</span><b style="display:none">NEW</b></span></a>');
   lesson.document.querySelector('#work').addEventListener('click',()=>{lesson.document.body.insertAdjacentHTML('beforeend',`<iframe id="frame_content-zy" src="${work}"></iframe>`);});
   const assignments=page(work,'<div class="bottomList"><ul><li data="/work/view?workId=33"><div class="right-content"><p>单元练习</p><p class="status">未交</p><div class="time">剩余3小时</div></div></li></ul></div>');
   const fixtures=new Map([[HOME,space],[directory,index],[course,lesson],[work,assignments]]),visits=[];let current;
@@ -52,6 +52,13 @@ test('checks the official directory once when the space returns the login page',
   const host={go:value=>{url=value;visits.push(url);},probe:()=>url===HOME?{type:'login'}:{type:'courses',courses:[]}};
   const result=await synchronize(host,fresh(),()=>{},async()=>{});
   assert.deepEqual(visits,[HOME,directory]);assert.equal(result.readCount,0);assert.deepEqual(result.errors,[]);
+});
+test('legacy Fanya directory connects without requiring the user to switch layouts',()=>{
+  const legacy='https://mooc1-1.chaoxing.com/mooc-ans/visit/interaction';
+  const link='https://mooc1-1.chaoxing.com/mooc-ans/visit/stucoursemiddle?courseid=1&clazzid=2';
+  const body=`<div>我学的课</div><a>体验新版</a><ul><li><h3><a href="${link}">示例课</a></h3></li><li><a>课程已结束</a><h3><a href="${link}3">已结束的课</a></h3></li></ul>`;
+  const catalog=page(legacy,body);assert.equal(catalog.probe('connect').type,'connected');assert.deepEqual(Array.from(catalog.probe().courses,item=>item.key),['1:2']);
+  assert.equal(page(legacy,'<div>我学的课</div><script>var msg="暂无课程"</script>').probe('connect').type,'waiting');
 });
 test('all unreadable course rooms leave the last successful snapshot intact',async()=>{
   const state={...fresh(),items:[{key:'old'}],synced:123,count:1};let url;

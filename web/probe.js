@@ -25,9 +25,12 @@
   };
   if (/^passport\d*\.chaoxing\.com$/.test(location.hostname) && /(?:^|\/)login(?:\.[a-z]+)?\/?$/i.test(location.pathname) && document.body) return {type:'login'};
   if (!document.body) return {type:'waiting'};
-  const list = one('#stuNormalCourseListDiv');
+  const modernList=one('#stuNormalCourseListDiv');
+  const legacyDirectory=!modernList && /\/visit\/interaction\/?$/.test(location.pathname) && (document.body.innerText || text(document.body)).includes('我学的课');
+  const list = modernList || (legacyDirectory ? document.body : null);
   if (list) {
     const courses = [...list.querySelectorAll('a[href]')].flatMap(anchor => {
+      if (legacyDirectory && (!anchor.closest('h2,h3,h4,[role=heading]') || /课程已结束|已退课/.test(text(anchor.closest('li'))))) return [];
       const name=text(anchor) || anchor.getAttribute('title');
       const url = safe(anchor.getAttribute('href'));
       if (!url || !name) return [];
@@ -41,7 +44,7 @@
       if (mode==='connect') return {type:'connected'};
       const page=paging(list,courses.map(item=>item.key).join(','));return page.waiting?{type:'waiting'}:{type:'courses',courses,...page};
     }
-    if (/暂无课程|还没有课程/.test(text(list))) return mode==='connect'?{type:'connected'}:{type:'courses',courses:[]};
+    if (modernList && /暂无课程|还没有课程/.test(text(list))) return mode==='connect'?{type:'connected'}:{type:'courses',courses:[]};
     return {type:'waiting',stage:'course-list'};
   }
   const courseFrame=one('#frame_content');
@@ -54,7 +57,7 @@
     const frame = one('#frame_content-zy');
     const url=safe(frame?.getAttribute('src'));
     if (url && /\/work\/list\/?$/.test(new URL(url).pathname)) return {type:'redirect',url};
-    const link = [...document.querySelectorAll('a')].find(anchor => text(anchor) === '作业');
+    const link = [...document.querySelectorAll('a')].find(anchor => text(anchor.querySelector('.nav_content')) === '作业' || (anchor.innerText || text(anchor)).trim() === '作业');
     if (link && !document.documentElement.dataset.keqiOpened) {
       document.documentElement.dataset.keqiOpened = '1'; link.click();
     }
